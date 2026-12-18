@@ -1,5 +1,5 @@
 # one forecast member with soil 12000 and litter 400 gC/m2, so TotSoilCarb = 12.4 kgC/m2
-setup_restart_test <- function() {
+setup_restart_test <- function(revision = "v1") {
   base <- withr::local_tempdir(.local_envir = parent.frame())
   outdir <- file.path(base, "out", "run1")
   rundir <- file.path(base, "run", "run1")
@@ -20,13 +20,13 @@ setup_restart_test <- function() {
                      row.names = FALSE, quote = FALSE, sep = "\t")
   model2netcdf.SIPNET(outdir, sitelat = 38, sitelon = -121,
                       start_date = "2002-01-01", end_date = "2002-12-31",
-                      delete.raw = FALSE, revision = "v2.2.0")
+                      delete.raw = FALSE, revision = revision)
 
   settings <- PEcAn.settings::as.Settings(list(
     outdir = file.path(base, "out"),
     rundir = file.path(base, "run"),
     pfts = list(pft1 = list()),
-    model = list(binary = "", revision = "v2.2.0"),
+    model = list(binary = "", revision = revision),
     run = list(
       site = list(name = "site1", lat = 38, lon = -121),
       inputs = list(met = list(path = "")),
@@ -75,4 +75,43 @@ test_that("TotSoilCarb analysis below litter carbon restarts with an empty soil 
   p <- restart_params("TotSoilCarb", list(TotSoilCarb = 0.3))
   expect_equal(p[["soilInit"]], 0)
   expect_equal(p[["litterInit"]], 400)
+})
+
+test_that("write_restart.SIPNET stops for SIPNET v2 before changing any files", {
+  t <- setup_restart_test(revision = "v2.2.0")
+  stop.time <- as.POSIXct("2002-01-02", tz = "UTC")
+  r <- read_restart.SIPNET(file.path(t$base, "out"), "run1", stop.time,
+                           t$settings, "TotSoilCarb", list(pft1 = list(SLA = 20)))
+  new.state <- as.data.frame(as.list(r$X))
+  param_file <- file.path(t$base, "run", "run1", "sipnet.param")
+  before <- readLines(param_file)
+  expect_error(
+    write_restart.SIPNET(
+      file.path(t$base, "out"), "run1", stop.time, as.POSIXct("2002-12-31", tz = "UTC"),
+      t$settings, new.state, RENAME = TRUE, new.params = r$params, inputs = NULL
+    ),
+    "only supported for SIPNET v1"
+  )
+  expect_true(file.exists(file.path(t$base, "out", "run1", "sipnet.out")))
+  expect_equal(readLines(param_file), before)
+})
+
+test_that("parse_sipnet_version reads SemVer revisions, keeps legacy v1 names and rejects the rest", {
+  v <- function(x) numeric_version(x)
+  expect_equal(parse_sipnet_version("2.2.0"), v("2.2.0"))
+  expect_equal(parse_sipnet_version("v2.2.0"), v("2.2.0"))
+  expect_equal(parse_sipnet_version("v2.2.0-alpha1"), v("2.2.0"))
+  expect_equal(parse_sipnet_version("v2.2.0-alpha.1"), v("2.2.0"))
+  expect_equal(parse_sipnet_version("2.3.1+build.5"), v("2.3.1"))
+  expect_equal(parse_sipnet_version("1.3.0"), v("1.3.0"))
+  expect_true(parse_sipnet_version("v2.2.0-alpha1") >= "2.0")
+  for (legacy in list(NULL, "", "v1", "r136", "136", "102319", "ssr", "git")) {
+    expect_equal(parse_sipnet_version(legacy), v("1.0.0"))
+  }
+  for (old_v2 in c("2.0.0", "v2.0.2", "2.1.0", "v2.1.9-rc1")) {
+    expect_error(parse_sipnet_version(old_v2), "supports SIPNET v2 from 2.2.0")
+  }
+  for (bad in c("unk", "2.0", "v1.3", "2.2", "4baf19a66c", "latest", "2.2.0.1")) {
+    expect_error(parse_sipnet_version(bad), "Unrecognized SIPNET model revision")
+  }
 })

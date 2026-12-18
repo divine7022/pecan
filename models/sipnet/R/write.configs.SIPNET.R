@@ -24,12 +24,15 @@
 #' # Model version specification
 #'
 #' `write.config.SIPNET()` matches its output format to the version of Sipnet
-#' listed in `settings$model$revision`. This should be a numeric version
-#' (e.g. `2.0.1`) and needs to match the version of your Sipnet binary.
+#' listed in `settings$model$revision`. This should be the SemVer version
+#' (e.g. `2.2.0`) of your Sipnet binary; a leading `v` and a pre-release or
+#' build suffix are accepted and ignored, so `v2.2.0-alpha1` is read as 2.2.0.
 #' You can check your binary's version by running
 #' `./path/to/your/sipnet --version`, which should report something similar
-#' to `SIPNET version 2.0.0 (4baf19a66c)`. If it says "illegal option" then you
-#' have Sipnet 1.x and can report the version as "v1".
+#' to `SIPNET version 2.2.0 (4baf19a66c)`. If it says "illegal option" then you
+#' have Sipnet 1.x and can report the version as "v1". Sipnet v2 is supported
+#' from 2.2.0: 2.0.x and 2.1.x, and revisions that are not a version or a
+#' legacy v1 name, stop with an error.
 #'
 #' # Command line arguments
 #'
@@ -38,7 +41,7 @@
 #'
 #' <model>
 #'  <binary>path/to/sipnet</binary>
-#'  <revision>2.0.2</revision>
+#'  <revision>2.2.0</revision>
 #'  <options>
 #'    <RESTART_IN>path/to/restart.in</RESTART_IN>
 #'    <RESTART_OUT>path/to/restart.in</RESTART_OUT>
@@ -102,18 +105,7 @@ write.config.SIPNET <- function(defaults, trait.values, settings, run.id, inputs
   }
 
   rev_raw <- settings$model$revision
-  legacy_v1 <- c("102319", "136", "r136", "ssr", "git")
-  if (is.null(rev_raw) || rev_raw %in% legacy_v1) {
-    sipnet_version <- numeric_version("1.0")
-  } else {
-    rev_clean <- sub("^v", "", rev_raw, ignore.case = TRUE)
-    sipnet_version <- numeric_version(rev_clean, strict = FALSE)
-    if (is.na(sipnet_version)) {
-      PEcAn.logger::logger.warn(
-        "Unrecognized model revision '", rev_raw, "'; defaulting to SIPNET v1")
-      sipnet_version <- numeric_version("1.0")
-    }
-  }
+  sipnet_version <- parse_sipnet_version(rev_raw)
   rev_str <- if (sipnet_version >= "2.0") "v2" else "v1"
   # Version-specific capabilities (kept separate from input availability)
   caps <- list(

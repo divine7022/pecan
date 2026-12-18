@@ -1,11 +1,20 @@
 # PEcAn.SIPNET 1.10.0.9000
 
-* `write_restart.SIPNET` wrote the SDA `TotSoilCarb` analysis (soil + litter)
-    into `soilInit`, which is the soil pool alone, so every restart counted
-    litter twice. It now writes `TotSoilCarb` minus litter, or 0 with a warning
+* For SIPNET v1, `write_restart.SIPNET` wrote the SDA `TotSoilCarb` analysis
+    (soil + litter) into `soilInit`, which is the soil pool alone, so every
+    restart counted litter twice. It now writes `TotSoilCarb` minus litter, or 0 with a warning
     when the analysis is below litter. When `TotSoilCarb` is not assimilated,
     `read_restart.SIPNET` now carries the forecast soil pool forward instead of
     leaving `soilInit` at the template value.
+* `write_restart.SIPNET` now stops with an error for SIPNET v2 and later. It
+    restarts by rewriting the initial values in `sipnet.param`, which carries
+    only part of the model state, so it is only supported for SIPNET v1.x.
+* `settings$model$revision` is now read as a SemVer version: a leading `v`
+    and a pre-release or build suffix are ignored, so `v2.2.0-alpha1` is
+    2.2.0 instead of falling back to v1. Revisions that are neither a version
+    nor a legacy v1 name now stop with an error instead of defaulting to v1,
+    and SIPNET 2.0.x and 2.1.x stop with an error recommending an upgrade, as
+    PEcAn supports SIPNET v2 from 2.2.0.
 * `model2netcdf.SIPNET` now also writes `soil_organic_carbon_content`, the
     soil carbon pool alone. `TotSoilCarb` is unchanged and still includes the
     litter pool, so it is not comparable to a measured soil organic carbon
